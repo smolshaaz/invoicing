@@ -1,8 +1,6 @@
 /**
  * Controls strict public testing sandbox safeguards (DEMO watermark on web &
  * PDF, sandbox banner, and one-time self-hosted license CTA).
- * Set INVOICING_LICENSE_MODE=licensed (server) and NEXT_PUBLIC_LICENSE_MODE=licensed
- * (client) on a licensed deployment to turn off demo overlays.
  */
 export function isDemoMode(): boolean {
   if (
@@ -13,6 +11,21 @@ export function isDemoMode(): boolean {
     return false;
   }
   return true;
+}
+
+export function isStaticExport(): boolean {
+  return (
+    typeof process !== "undefined" &&
+    process.env.NEXT_PUBLIC_STATIC_EXPORT === "true"
+  );
+}
+
+export function publicBasePath(): string {
+  return (
+    (typeof process !== "undefined" &&
+      process.env.NEXT_PUBLIC_BASE_PATH?.trim()) ||
+    ""
+  );
 }
 
 export function demoWatermarkText(): string {

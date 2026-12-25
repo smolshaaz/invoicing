@@ -16,7 +16,8 @@ import {
 } from "@/lib/icons";
 import { PageHeader } from "@/components/app-shell";
 import { useProduct } from "@/components/product-context";
-import { isDemoMode } from "@/lib/demo-mode";
+import { isDemoMode, isStaticExport } from "@/lib/demo-mode";
+import { browserWorkspaceFetch } from "@/lib/browser-store";
 import type { Party } from "@/lib/types";
 
 const officialLinks = {
@@ -147,6 +148,13 @@ export default function CompliancePage() {
   const loadSummary = useCallback(async () => {
     setSummaryLoading(true);
     try {
+      if (isStaticExport()) {
+        const json = await browserWorkspaceFetch<ConnectionSummary>(
+          "/api/compliance/onboard",
+        );
+        setSummary(json);
+        return;
+      }
       const res = await fetch("/api/compliance/onboard", { cache: "no-store" });
       if (res.ok) {
         const json = (await res.json()) as ConnectionSummary;
@@ -177,29 +185,47 @@ export default function CompliancePage() {
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch("/api/compliance/onboard", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          environment,
-          otp: otp.trim(),
-          useSandboxTestVat:
-            environment === "developer-portal" ? useSandboxTestVat : false,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok && !json.summary) {
-        throw new Error(json.error || `Onboarding failed (HTTP ${res.status})`);
+      const payload = {
+        environment,
+        otp: otp.trim(),
+        useSandboxTestVat:
+          environment === "developer-portal" ? useSandboxTestVat : false,
+      };
+      let json: {
+        ok?: boolean;
+        error?: string;
+        summary?: ConnectionSummary;
+        complianceChecks?: ComplianceCheckRow[];
+      };
+
+      if (isStaticExport()) {
+        json = await browserWorkspaceFetch("/api/compliance/onboard", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      } else {
+        const res = await fetch("/api/compliance/onboard", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        json = await res.json();
+        if (!res.ok && !json.summary) {
+          throw new Error(json.error || `Onboarding failed (HTTP ${res.status})`);
+        }
       }
-      if (json.summary) setSummary(json.summary as ConnectionSummary);
+
+      if (json.summary) setSummary(json.summary);
       await refresh();
       if (json.ok) {
         setNotice(
-          `Connected to ZATCA ${environment}: Compliance CSID issued, ${json.complianceChecks?.length ?? 6}/6 invoice compliance checks passed, and Production CSID issued.`,
+          isStaticExport()
+            ? `Verified all ${json.complianceChecks?.length ?? 6}/6 ZATCA UBL 2.1 profiles locally in your browser (XML structure, EN16931/BR-KSA rules, SHA-256 hash, and TLV QR).`
+            : `Connected to ZATCA ${environment}: Compliance CSID issued, ${json.complianceChecks?.length ?? 6}/6 invoice compliance checks passed, and Production CSID issued.`,
         );
       } else {
         setError(
-          "Compliance CSID was issued, but one or more compliance checks failed. Review the table below.",
+          "One or more compliance checks failed. Review the table below.",
         );
       }
     } catch (reason) {
@@ -215,6 +241,17 @@ export default function CompliancePage() {
     setSmokeTesting(kind);
     setError(null);
     try {
+      if (isStaticExport()) {
+        const json = await browserWorkspaceFetch<SmokeTestOutput>(
+          "/api/compliance/submit",
+          {
+            method: "POST",
+            body: JSON.stringify({ mode: "smoke-test", kind }),
+          },
+        );
+        setSmokeResult(json);
+        return;
+      }
       const res = await fetch("/api/compliance/submit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -249,6 +286,21 @@ export default function CompliancePage() {
         title="ZATCA Phase 2 setup"
         description="Onboard this device, verify all 6 ZATCA invoice profiles, and test live Clearance, Reporting, and Phase 2 QR codes."
       />
+
+      {isStaticExport() && (
+        <div className="info-strip warning" role="note">
+          <TriangleAlert size={19} />
+          <span>
+            <strong>Static GitHub Pages sandbox mode.</strong> UBL 2.1 XML
+            generation, 6-profile BR-KSA validation, SHA-256 hashing, scannable
+            TLV QR codes, and bilingual A4 PDFs run 100% locally in your
+            browser. Live HTTP calls to{" "}
+            <code>gw-fatoora.zatca.gov.sa</code> require running the included
+            Node.js server (<code>npm run dev</code> / self-hosted) because
+            ZATCA&apos;s gateway blocks browser CORS requests (HTTP 403).
+          </span>
+        </div>
+      )}
 
       <section className="zatca-status-strip" aria-labelledby="zatca-status">
         <span className="zatca-status-icon" aria-hidden="true">
@@ -772,7 +824,7 @@ export default function CompliancePage() {
                       <td>
                         <Link
                           className="text-link"
-                          href={`/invoices/${invoice.id}`}
+                          href={`/invoices/view?id=${encodeURIComponent(invoice.id)}`}
                         >
                           {invoice.number}
                         </Link>

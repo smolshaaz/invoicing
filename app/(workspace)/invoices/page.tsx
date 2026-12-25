@@ -173,8 +173,8 @@ export default function InvoicesPage() {
               {rows.map((inv) => {
                 const href =
                   inv.status === "DRAFT"
-                    ? `/invoices/${inv.id}/edit`
-                    : `/invoices/${inv.id}`;
+                    ? `/invoices/edit?id=${encodeURIComponent(inv.id)}`
+                    : `/invoices/view?id=${encodeURIComponent(inv.id)}`;
                 const total = signedFiscalAmount(inv.documentType, inv.total);
                 return (
                   <Link

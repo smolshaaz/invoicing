@@ -98,13 +98,15 @@ export default function ReceivablesReport() {
                         <td>
                           <Link
                             className="document-number"
-                            href={`/invoices/${invoice.id}`}
+                            href={`/invoices/view?id=${encodeURIComponent(invoice.id)}`}
                           >
                             {invoice.number}
                           </Link>
                         </td>
                         <td>
-                          <Link href={`/customers/${invoice.customerId}`}>
+                          <Link
+                            href={`/customers/view?id=${encodeURIComponent(invoice.customerId)}`}
+                          >
                             {invoice.customer.name}
                           </Link>
                         </td>

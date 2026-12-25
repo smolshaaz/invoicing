@@ -19,6 +19,11 @@ import type {
   QuotationRecord,
 } from "@/lib/product-types";
 import type { Party } from "@/lib/types";
+import { isStaticExport } from "@/lib/demo-mode";
+import {
+  browserWorkspaceFetch,
+  resetBrowserDemoWorkspace,
+} from "@/lib/browser-store";
 
 export interface WorkspaceSnapshot {
   storage: { mode: "local" | "shared"; durable: boolean };
@@ -38,6 +43,7 @@ interface ProductContextValue {
   error: string | null;
   refresh: () => Promise<void>;
   mutate: <T>(url: string, init?: RequestInit) => Promise<T>;
+  resetDemo: () => Promise<void>;
 }
 
 const ProductContext = createContext<ProductContextValue | null>(null);
@@ -52,10 +58,17 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
     const requestId = ++refreshId.current;
     try {
       setError(null);
-      const response = await fetch("/api/workspace", { cache: "no-store" });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok)
-        throw new Error(body.error || "Could not load the workspace");
+      const body = isStaticExport()
+        ? await browserWorkspaceFetch<WorkspaceSnapshot>("/api/workspace")
+        : await (async () => {
+            const response = await fetch("/api/workspace", {
+              cache: "no-store",
+            });
+            const json = await response.json().catch(() => ({}));
+            if (!response.ok)
+              throw new Error(json.error || "Could not load the workspace");
+            return json as WorkspaceSnapshot;
+          })();
       if (requestId === refreshId.current) setData(body);
     } catch (reason) {
       if (requestId === refreshId.current)
@@ -75,6 +88,11 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
 
   const mutate = useCallback(
     async <T,>(url: string, init: RequestInit = {}) => {
+      if (isStaticExport()) {
+        const value = await browserWorkspaceFetch<T>(url, init);
+        await refresh();
+        return value;
+      }
       const response = await fetch(url, {
         ...init,
         headers: {
@@ -108,9 +126,14 @@ export function ProductProvider({ children }: { children: React.ReactNode }) {
     [refresh],
   );
 
+  const resetDemo = useCallback(async () => {
+    resetBrowserDemoWorkspace();
+    await refresh();
+  }, [refresh]);
+
   const value = useMemo(
-    () => ({ data, loading, error, refresh, mutate }),
-    [data, loading, error, refresh, mutate],
+    () => ({ data, loading, error, refresh, mutate, resetDemo }),
+    [data, loading, error, refresh, mutate, resetDemo],
   );
 
   if (!loading && error && !data) {

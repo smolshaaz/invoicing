@@ -75,7 +75,7 @@ export function QuotationForm({ initial }: { initial?: QuotationRecord }) {
           }),
         },
       );
-      router.push(`/quotations/${quote.id}`);
+      router.push(`/quotations/view?id=${encodeURIComponent(quote.id)}`);
     } catch (reason) {
       setError(
         reason instanceof Error

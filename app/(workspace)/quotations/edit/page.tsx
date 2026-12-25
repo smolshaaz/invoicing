@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { QuotationForm } from "@/components/quotation-form";
 import { useProduct } from "@/components/product-context";
 import { TriangleAlert } from "@/lib/icons";
 
-export default function EditQuotationPage() {
-  const { id } = useParams<{ id: string }>();
+function EditQuotationContent() {
+  const params = useSearchParams();
+  const id = params.get("id") || "";
   const { data, loading } = useProduct();
   const quotation = data?.quotations.find((item) => item.id === id);
 
@@ -40,7 +42,7 @@ export default function EditQuotationPage() {
           <p>Duplicate it to create a new editable commercial document.</p>
           <Link
             className="button secondary"
-            href={`/quotations/${quotation.id}`}
+            href={`/quotations/view?id=${encodeURIComponent(quotation.id)}`}
           >
             Return to quotation
           </Link>
@@ -49,4 +51,18 @@ export default function EditQuotationPage() {
     );
 
   return <QuotationForm initial={quotation} />;
+}
+
+export default function EditQuotationPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="page">
+          <div className="skeleton large-skeleton" />
+        </div>
+      }
+    >
+      <EditQuotationContent />
+    </Suspense>
+  );
 }

@@ -32,36 +32,79 @@ export interface Phase2QrInput extends Phase1QrInput {
   certificateSignature?: Uint8Array;
 }
 
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder("utf-8");
+
+function bytesToBase64(bytes: Uint8Array): string {
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(bytes).toString("base64");
+  }
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(base64, "base64");
+  }
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function wrapBuffer(slice: Uint8Array): Buffer {
+  return typeof Buffer !== "undefined"
+    ? Buffer.from(slice)
+    : (new Uint8Array(slice) as unknown as Buffer);
+}
+
 export function encodeTlvBytes(fields: TlvBinaryField[]): string {
-  const chunks = fields.map(({ tag, value }) => {
+  const parts: Uint8Array[] = [];
+  let totalLength = 0;
+  for (const { tag, value } of fields) {
     const bytes =
-      typeof value === "string"
-        ? Buffer.from(value, "utf8")
-        : Buffer.from(value);
+      typeof value === "string" ? utf8Encoder.encode(value) : value;
     if (tag < 1 || tag > 255) throw new Error("TLV tags must fit in one byte.");
     if (bytes.length > 255)
       throw new Error(`TLV tag ${tag} exceeds 255 bytes.`);
-    return Buffer.concat([Buffer.from([tag, bytes.length]), bytes]);
-  });
-  return Buffer.concat(chunks).toString("base64");
+    const chunk = new Uint8Array(2 + bytes.length);
+    chunk[0] = tag;
+    chunk[1] = bytes.length;
+    chunk.set(bytes, 2);
+    parts.push(chunk);
+    totalLength += chunk.length;
+  }
+  const combined = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const part of parts) {
+    combined.set(part, offset);
+    offset += part.length;
+  }
+  return bytesToBase64(combined);
 }
 
 export function decodeTlvBytes(base64: string): DecodedTlvField[] {
-  const buffer = Buffer.from(base64, "base64");
+  const bytes = base64ToBytes(base64);
   const fields: DecodedTlvField[] = [];
   let offset = 0;
-  while (offset < buffer.length) {
-    if (offset + 2 > buffer.length) {
+  while (offset < bytes.length) {
+    if (offset + 2 > bytes.length) {
       throw new Error("Truncated TLV header.");
     }
-    const tag = buffer[offset++];
-    const length = buffer[offset++];
-    if (offset + length > buffer.length) {
+    const tag = bytes[offset++];
+    const length = bytes[offset++];
+    if (offset + length > bytes.length) {
       throw new Error(`Truncated TLV value for tag ${tag}.`);
     }
     fields.push({
       tag,
-      bytes: Buffer.from(buffer.subarray(offset, offset + length)),
+      bytes: wrapBuffer(bytes.subarray(offset, offset + length)),
     });
     offset += length;
   }
@@ -75,7 +118,7 @@ export function encodeTlv(fields: TlvField[]): string {
 export function decodeTlv(base64: string): TlvField[] {
   return decodeTlvBytes(base64).map(({ tag, bytes }) => ({
     tag,
-    value: bytes.toString("utf8"),
+    value: utf8Decoder.decode(bytes),
   }));
 }
 

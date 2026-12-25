@@ -1,13 +1,14 @@
-type LoginPageProps = {
-  searchParams: Promise<{ error?: string; next?: string }>;
-};
+"use client";
 
-export default async function LoginPage({ searchParams }: LoginPageProps) {
-  const params = await searchParams;
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+
+function LoginForm() {
+  const params = useSearchParams();
+  const next = params.get("next");
+  const error = params.get("error");
   const returnPath =
-    params.next?.startsWith("/") && !params.next.startsWith("//")
-      ? params.next
-      : "/dashboard";
+    next?.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
 
   return (
     <main className="site-login">
@@ -33,7 +34,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             required
             type="password"
           />
-          {params.error ? (
+          {error ? (
             <p className="site-login-error" role="alert">
               That password is not correct. Please try again.
             </p>
@@ -42,5 +43,13 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         </form>
       </section>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<main className="site-login" />}>
+      <LoginForm />
+    </Suspense>
   );
 }

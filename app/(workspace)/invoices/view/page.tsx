@@ -1,9 +1,10 @@
 "use client";
+
 import { AmountInput } from "@/components/amount-input";
 import { InvoicePaymentHistory } from "@/components/invoice-payment-history";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { Dialog } from "@radix-ui/themes";
 import {
   Archive,
@@ -27,18 +28,23 @@ import { DocumentRecordRail } from "@/components/document-record-rail";
 import { InvoiceDraftPreview } from "@/components/document-previews";
 import { DocumentActions } from "@/components/document-actions";
 import { useProduct } from "@/components/product-context";
+import { browserWorkspaceFetch } from "@/lib/browser-store";
+import { isStaticExport } from "@/lib/demo-mode";
 import { resolveQrImageSource } from "@/lib/document-layout";
-import { money, shortDate } from "@/lib/format";
+import { money } from "@/lib/format";
 import { canReceiveInvoicePayment } from "@/lib/invoice-payment-eligibility";
 import type { InvoiceRecord, PaymentRecord } from "@/lib/product-types";
+
 const localDateTime = () => {
   const current = new Date();
   return new Date(current.getTime() - current.getTimezoneOffset() * 60_000)
     .toISOString()
     .slice(0, 16);
 };
-export default function InvoiceDetail() {
-  const { id } = useParams<{ id: string }>();
+
+function InvoiceDetailContent() {
+  const params = useSearchParams();
+  const id = params.get("id") || "";
   const router = useRouter();
   const { data, loading, mutate, refresh } = useProduct();
   const tabs = [
@@ -66,6 +72,7 @@ export default function InvoiceDetail() {
   const invoice = data?.invoices.find((item) => item.id === id);
   const payments =
     data?.payments.filter((payment) => payment.invoiceId === id) || [];
+
   const run = async (fn: () => Promise<void>) => {
     setWorking(true);
     setError(null);
@@ -77,6 +84,7 @@ export default function InvoiceDetail() {
       setWorking(false);
     }
   };
+
   const recordPayment = () =>
     run(async () => {
       await mutate<PaymentRecord>("/api/payments", {
@@ -96,6 +104,7 @@ export default function InvoiceDetail() {
       setAmount("");
       setReference("");
     });
+
   const createNote = () =>
     run(async () => {
       const note = await mutate<InvoiceRecord>(`/api/invoices/${id}`, {
@@ -106,8 +115,9 @@ export default function InvoiceDetail() {
           reason: noteReason,
         }),
       });
-      router.push(`/invoices/${note.id}/edit`);
+      router.push(`/invoices/edit?id=${encodeURIComponent(note.id)}`);
     });
+
   const issue = () =>
     run(async () => {
       await mutate(`/api/invoices/${id}`, {
@@ -116,23 +126,47 @@ export default function InvoiceDetail() {
       });
       setDialog(null);
     });
+
   const submitToZatca = () =>
     run(async () => {
       setZatcaNotice(null);
-      const res = await fetch("/api/compliance/submit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "invoice", invoiceId: id }),
-      });
-      const json = await res.json();
-      await refresh();
-      if (!res.ok) {
-        const errMsg =
-          json.submission?.errors?.[0]?.message ||
-          json.error ||
-          `ZATCA submission failed (HTTP ${res.status})`;
-        throw new Error(errMsg);
+      let json: {
+        error?: string;
+        submission?: {
+          environment?: string;
+          endpoint?: string;
+          clearanceStatus?: string | null;
+          reportingStatus?: string | null;
+          validationStatus?: string;
+          qrTags?: unknown[];
+          errors?: Array<{ message: string }>;
+          note?: string;
+        };
+      };
+
+      if (isStaticExport()) {
+        json = await browserWorkspaceFetch("/api/compliance/submit", {
+          method: "POST",
+          body: JSON.stringify({ mode: "invoice", invoiceId: id }),
+        });
+        await refresh();
+      } else {
+        const res = await fetch("/api/compliance/submit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "invoice", invoiceId: id }),
+        });
+        json = await res.json();
+        await refresh();
+        if (!res.ok) {
+          const errMsg =
+            json.submission?.errors?.[0]?.message ||
+            json.error ||
+            `ZATCA submission failed (HTTP ${res.status})`;
+          throw new Error(errMsg);
+        }
       }
+
       const disposition =
         json.submission?.clearanceStatus ??
         json.submission?.reportingStatus ??
@@ -143,6 +177,23 @@ export default function InvoiceDetail() {
       );
       setTab("compliance");
     });
+
+  const downloadXml = () => {
+    if (!invoice) return;
+    const rawXml =
+      invoice.clearedInvoice || invoice.signedXml || invoice.archivedXml;
+    if (!rawXml) return;
+    const blob = new Blob([rawXml], { type: "application/xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${invoice.number}.xml`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+
   const recordBadDebt = () =>
     run(async () => {
       await mutate(`/api/invoices/${id}`, {
@@ -150,19 +201,22 @@ export default function InvoiceDetail() {
         body: JSON.stringify({ action: "record-bad-debt" }),
       });
     });
+
   const duplicate = () =>
     run(async () => {
       const created = await mutate<InvoiceRecord>(`/api/invoices/${id}`, {
         method: "POST",
         body: JSON.stringify({ action: "duplicate" }),
       });
-      router.push(`/invoices/${created.id}/edit`);
+      router.push(`/invoices/edit?id=${encodeURIComponent(created.id)}`);
     });
+
   const remove = () =>
     run(async () => {
       await mutate(`/api/invoices/${id}`, { method: "DELETE" });
       router.push("/invoices");
     });
+
   if (loading)
     return (
       <div className="page">
@@ -181,6 +235,7 @@ export default function InvoiceDetail() {
         </div>
       </div>
     );
+
   const balance = invoice.total - invoice.paidAmount - invoice.badDebtAmount;
   const collectable = invoice.documentType !== "CREDIT_NOTE";
   const canRecordPayment = canReceiveInvoicePayment(invoice);
@@ -189,6 +244,7 @@ export default function InvoiceDetail() {
     setAmount(balance > 0 ? balance.toFixed(2) : "");
     setDialog("payment");
   };
+
   return (
     <div className="page document-workspace-page">
       <DocumentRecordRail
@@ -230,7 +286,9 @@ export default function InvoiceDetail() {
                   disabled={working}
                 >
                   <Send size={16} />
-                  Sign &amp; submit to ZATCA
+                  {isStaticExport()
+                    ? "Validate & issue XML + QR"
+                    : "Sign & submit to ZATCA"}
                 </button>
                 <button
                   type="button"
@@ -251,7 +309,7 @@ export default function InvoiceDetail() {
                 disabled={working}
               >
                 <Send size={16} />
-                Verify with ZATCA
+                {isStaticExport() ? "Run UBL 2.1 check" : "Verify with ZATCA"}
               </button>
             )}
             {canRecordPayment && (
@@ -288,7 +346,7 @@ export default function InvoiceDetail() {
                 {invoice.status === "DRAFT" && (
                   <Link
                     className="button secondary"
-                    href={`/invoices/${invoice.id}/edit`}
+                    href={`/invoices/edit?id=${encodeURIComponent(invoice.id)}`}
                   >
                     <Pencil size={16} />
                     Edit draft
@@ -351,7 +409,7 @@ export default function InvoiceDetail() {
                   : "Local test copy."}
               </strong>{" "}
               {invoice.zatcaResponse
-                ? "Verified against ZATCA non-production API (no legal tax standing until Production CSID is active)."
+                ? "Verified in sandbox testing mode (no legal tax standing until Production CSID is active)."
                 : "Not yet submitted to ZATCA."}
             </span>
           </div>
@@ -372,7 +430,7 @@ export default function InvoiceDetail() {
               <p>
                 {invoice.documentType === "CREDIT_NOTE"
                   ? "This value is applied as customer credit."
-                  : `${payments.length} payment${payments.length === 1 ? " or settlement" : "s or settlements"} recorded`}
+                  : `${payments.length} payment${payments.length === 1 ? "" : "s"} recorded`}
               </p>
             </div>
           </div>
@@ -470,11 +528,8 @@ export default function InvoiceDetail() {
           >
             <div className="panel-heading">
               <div>
-                <h2>Payments and settlements</h2>
-                <p>
-                  Payments and amounts settled against supplier bills reduce the
-                  amount due.
-                </p>
+                <h2>Payments</h2>
+                <p>Recorded payments reduce the open amount due.</p>
               </div>
               {canRecordPayment && (
                 <button
@@ -516,8 +571,8 @@ export default function InvoiceDetail() {
                 <div>
                   <h2>ZATCA Phase 2 compliance evidence</h2>
                   <p>
-                    Cryptographic metadata, canonical invoice hash, XAdES-BES
-                    XML, and TLV QR payload.
+                    Cryptographic metadata, canonical invoice hash, UBL 2.1 XML,
+                    and TLV QR payload.
                   </p>
                 </div>
                 <Fingerprint size={21} />
@@ -564,18 +619,29 @@ export default function InvoiceDetail() {
               )}
               {invoice.immutableAt && (
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                  <a
-                    className="button secondary archive-download"
-                    href={`/api/invoices/${invoice.id}/xml`}
-                    download
-                  >
-                    <Archive size={16} />
-                    {invoice.clearedInvoice
-                      ? "Download ZATCA cleared XML"
-                      : invoice.signedXml
-                        ? "Download signed ZATCA XML"
-                        : "Download archived XML"}
-                  </a>
+                  {isStaticExport() ? (
+                    <button
+                      type="button"
+                      className="button secondary archive-download"
+                      onClick={downloadXml}
+                    >
+                      <Archive size={16} />
+                      Download UBL 2.1 XML
+                    </button>
+                  ) : (
+                    <a
+                      className="button secondary archive-download"
+                      href={`/api/invoices/${invoice.id}/xml`}
+                      download
+                    >
+                      <Archive size={16} />
+                      {invoice.clearedInvoice
+                        ? "Download ZATCA cleared XML"
+                        : invoice.signedXml
+                          ? "Download signed ZATCA XML"
+                          : "Download archived XML"}
+                    </a>
+                  )}
                 </div>
               )}
             </div>
@@ -599,9 +665,9 @@ export default function InvoiceDetail() {
                     }}
                   />
                   <p>
-                    {invoice.officialHash
+                    {invoice.signedXml || invoice.clearedInvoice
                       ? "Phase 2 cryptographically stamped QR code embedded in the XML and PDF."
-                      : "Phase 1 TLV QR code. Connect ZATCA setup to stamp with a Phase 2 9-tag QR."}
+                      : "ZATCA TLV QR code embedded in the web preview and downloaded PDF."}
                   </p>
                 </>
               ) : (
@@ -609,8 +675,8 @@ export default function InvoiceDetail() {
                   <ShieldCheck size={24} />
                   <h2>ZATCA integration</h2>
                   <p>
-                    Connect this device on the ZATCA setup page to sign, clear,
-                    report, and embed Phase 2 QR codes automatically.
+                    Issue this invoice or open ZATCA setup to validate UBL 2.1
+                    XML and generate scannable QR codes.
                   </p>
                 </>
               )}
@@ -796,6 +862,7 @@ export default function InvoiceDetail() {
     </div>
   );
 }
+
 function InvoiceSheet({ invoice }: { invoice: InvoiceRecord }) {
   return (
     <InvoiceDraftPreview
@@ -816,6 +883,7 @@ function InvoiceSheet({ invoice }: { invoice: InvoiceRecord }) {
     />
   );
 }
+
 function Evidence({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -835,5 +903,19 @@ function Evidence({ label, value }: { label: string; value: string }) {
         {copied ? <Check size={15} /> : <Copy size={15} />}
       </button>
     </div>
+  );
+}
+
+export default function InvoiceDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="page">
+          <div className="skeleton large-skeleton" />
+        </div>
+      }
+    >
+      <InvoiceDetailContent />
+    </Suspense>
   );
 }

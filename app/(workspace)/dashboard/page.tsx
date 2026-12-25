@@ -58,7 +58,7 @@ export default function DashboardPage() {
         number: i.number,
         customer: i.customer.name,
         total: i.total,
-        href: `/invoices/${i.id}/edit`,
+        href: `/invoices/edit?id=${encodeURIComponent(i.id)}`,
         updatedAt: i.updatedAt,
       })),
     ...data.quotations
@@ -69,7 +69,7 @@ export default function DashboardPage() {
         number: q.number,
         customer: q.customer.name,
         total: q.total,
-        href: `/quotations/${q.id}/edit`,
+        href: `/quotations/edit?id=${encodeURIComponent(q.id)}`,
         updatedAt: q.updatedAt,
       })),
   ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -169,7 +169,10 @@ export default function DashboardPage() {
                   {data.quotations.slice(0, 5).map((q) => (
                     <tr key={q.id}>
                       <td>
-                        <Link className="text-link" href={`/quotations/${q.id}`}>
+                        <Link
+                          className="text-link"
+                          href={`/quotations/view?id=${encodeURIComponent(q.id)}`}
+                        >
                           <strong>{q.number}</strong>
                         </Link>
                         <small>{q.customer.name}</small>
@@ -214,8 +217,8 @@ export default function DashboardPage() {
                           className="text-link"
                           href={
                             inv.status === "DRAFT"
-                              ? `/invoices/${inv.id}/edit`
-                              : `/invoices/${inv.id}`
+                              ? `/invoices/edit?id=${encodeURIComponent(inv.id)}`
+                              : `/invoices/view?id=${encodeURIComponent(inv.id)}`
                           }
                         >
                           <strong>{inv.number}</strong>

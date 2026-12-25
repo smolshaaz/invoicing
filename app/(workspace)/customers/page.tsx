@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { Building2, Plus, Search, TriangleAlert } from "@/lib/icons";
 import { PageHeader, StatusPill } from "@/components/app-shell";
 import { useProduct } from "@/components/product-context";
 import { money } from "@/lib/format";
 
-export default function CustomersPage() {
+function CustomersContent() {
   const router = useRouter();
   const params = useSearchParams();
   const { data, loading, error, refresh } = useProduct();
@@ -78,7 +78,11 @@ export default function CustomersPage() {
                   {customers.map((customer) => (
                     <tr
                       key={customer.id}
-                      onClick={() => router.push(`/customers/${customer.id}`)}
+                      onClick={() =>
+                        router.push(
+                          `/customers/view?id=${encodeURIComponent(customer.id)}`,
+                        )
+                      }
                       style={{ cursor: "pointer" }}
                       className="hover-row"
                     >
@@ -128,5 +132,19 @@ export default function CustomersPage() {
         </section>
       )}
     </div>
+  );
+}
+
+export default function CustomersPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="page">
+          <div className="skeleton large-skeleton" />
+        </div>
+      }
+    >
+      <CustomersContent />
+    </Suspense>
   );
 }

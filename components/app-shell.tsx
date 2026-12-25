@@ -19,7 +19,7 @@ import {
 } from "@/lib/icons";
 import { useProduct } from "./product-context";
 import { DemoCornerCta } from "./demo-corner-cta";
-import { isDemoMode } from "@/lib/demo-mode";
+import { isDemoMode, isStaticExport } from "@/lib/demo-mode";
 
 const primaryNav = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
@@ -77,17 +77,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ...(data?.invoices || []).map((i) => ({
       label: i.number,
       detail: `${i.documentType.replaceAll("_", " ")} · ${i.customer.name}`,
-      href: `/invoices/${i.id}`,
+      href: `/invoices/view?id=${encodeURIComponent(i.id)}`,
     })),
     ...(data?.quotations || []).map((q) => ({
       label: q.number,
       detail: `Quotation · ${q.customer.name}`,
-      href: `/quotations/${q.id}`,
+      href: `/quotations/view?id=${encodeURIComponent(q.id)}`,
     })),
     ...(data?.customers || []).map((c) => ({
       label: c.name,
       detail: c.vatNumber ? `VAT ${c.vatNumber}` : c.email || "Customer",
-      href: `/customers/${c.id}`,
+      href: `/customers/view?id=${encodeURIComponent(c.id)}`,
     })),
   ]
     .filter((r) =>
@@ -164,11 +164,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             Settings &amp; reports
           </Link>
           <p className="workspace-mode">
-            {demo
-              ? "Public testing sandbox"
-              : data?.storage?.mode === "shared"
-                ? "Shared database"
-                : "Local database"}
+            {isStaticExport()
+              ? "Browser sandbox (local)"
+              : demo
+                ? "Public testing sandbox"
+                : data?.storage?.mode === "shared"
+                  ? "Shared database"
+                  : "Local database"}
           </p>
         </div>
       </aside>
@@ -183,9 +185,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {demo && (
           <div className="demo-sandbox-strip" role="status">
             <span>
-              <strong>Testing sandbox only</strong> — wired to ZATCA&apos;s
-              Developer Portal for evaluation. Generated PDFs and previews carry
-              a DEMO watermark and are not legal tax invoices.
+              <strong>Testing sandbox only</strong> —{" "}
+              {isStaticExport()
+                ? "runs entirely in your browser (localStorage + client PDF & UBL 2.1 XML + QR). "
+                : "wired to ZATCA's Developer Portal for evaluation. "}
+              Generated PDFs and previews carry a DEMO watermark and are not
+              legal tax invoices.
             </span>
           </div>
         )}

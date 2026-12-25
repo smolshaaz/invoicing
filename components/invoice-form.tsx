@@ -88,7 +88,7 @@ export function InvoiceForm({ invoiceId }: { invoiceId?: string } = {}) {
     }
     if (existing) {
       if (existing.status !== "DRAFT") {
-        router.replace(`/invoices/${existing.id}`);
+        router.replace(`/invoices/view?id=${encodeURIComponent(existing.id)}`);
         return;
       }
       setCreated(existing);
@@ -194,7 +194,7 @@ export function InvoiceForm({ invoiceId }: { invoiceId?: string } = {}) {
         method: "POST",
         body: JSON.stringify({ action: "issue-sandbox" }),
       });
-      router.push(`/invoices/${issued.id}`);
+      router.push(`/invoices/view?id=${encodeURIComponent(issued.id)}`);
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "Sandbox issuance failed",
@@ -231,7 +231,11 @@ export function InvoiceForm({ invoiceId }: { invoiceId?: string } = {}) {
       <div className="editor-header">
         <div>
           <Link
-            href={created ? `/invoices/${created.id}` : "/invoices"}
+            href={
+              created
+                ? `/invoices/view?id=${encodeURIComponent(created.id)}`
+                : "/invoices"
+            }
             className="back-link"
           >
             <ArrowLeft size={16} />
@@ -268,7 +272,9 @@ export function InvoiceForm({ invoiceId }: { invoiceId?: string } = {}) {
               onClick={async () => {
                 const invoice = await save();
                 if (invoice && !invoiceId)
-                  router.replace(`/invoices/${invoice.id}/edit`);
+                  router.replace(
+                    `/invoices/edit?id=${encodeURIComponent(invoice.id)}`,
+                  );
               }}
               disabled={saving}
             >

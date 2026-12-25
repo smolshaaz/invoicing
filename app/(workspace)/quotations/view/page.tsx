@@ -1,7 +1,8 @@
 "use client";
+
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { Dialog } from "@radix-ui/themes";
 import {
   ArrowLeft,
@@ -24,8 +25,9 @@ import { riyadhDate } from "@/lib/business-date";
 
 type QuotationTransition = "SENT" | "ACCEPTED" | "DECLINED" | "EXPIRED";
 
-export default function QuotationDetail() {
-  const { id } = useParams<{ id: string }>();
+function QuotationDetailContent() {
+  const params = useSearchParams();
+  const id = params.get("id") || "";
   const router = useRouter();
   const { data, loading, mutate } = useProduct();
   const [working, setWorking] = useState(false);
@@ -35,6 +37,7 @@ export default function QuotationDetail() {
   const recommendedInvoiceKind: DocumentKind = quote?.customer.vatNumber
     ? "STANDARD"
     : "SIMPLIFIED";
+
   const runAction = async (
     action: "convert" | "duplicate" | "transition",
     options?: { status?: QuotationTransition; kind?: DocumentKind },
@@ -55,14 +58,17 @@ export default function QuotationDetail() {
           body: JSON.stringify(body),
         },
       );
-      if (action === "convert") router.push(`/invoices/${result.id}/edit`);
-      if (action === "duplicate") router.push(`/quotations/${result.id}/edit`);
+      if (action === "convert")
+        router.push(`/invoices/edit?id=${encodeURIComponent(result.id)}`);
+      if (action === "duplicate")
+        router.push(`/quotations/edit?id=${encodeURIComponent(result.id)}`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Action failed");
     } finally {
       setWorking(false);
     }
   };
+
   const remove = async () => {
     setWorking(true);
     setError(null);
@@ -76,6 +82,7 @@ export default function QuotationDetail() {
       setWorking(false);
     }
   };
+
   if (loading)
     return (
       <div className="page">
@@ -94,6 +101,7 @@ export default function QuotationDetail() {
         </div>
       </div>
     );
+
   const canConvert =
     ["DRAFT", "SENT", "ACCEPTED"].includes(quote.status) &&
     !quote.convertedInvoiceId;
@@ -204,7 +212,7 @@ export default function QuotationDetail() {
             {quote.status === "DRAFT" && (
               <Link
                 className="button secondary"
-                href={`/quotations/${quote.id}/edit`}
+                href={`/quotations/edit?id=${encodeURIComponent(quote.id)}`}
               >
                 <Pencil size={16} />
                 Edit
@@ -213,7 +221,7 @@ export default function QuotationDetail() {
             {quote.convertedInvoiceId && (
               <Link
                 className="button primary"
-                href={`/invoices/${quote.convertedInvoiceId}`}
+                href={`/invoices/view?id=${encodeURIComponent(quote.convertedInvoiceId)}`}
               >
                 <ReceiptText size={16} />
                 Open invoice
@@ -330,5 +338,19 @@ export default function QuotationDetail() {
         </Dialog.Root>
       </article>
     </div>
+  );
+}
+
+export default function QuotationDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="page">
+          <div className="skeleton large-skeleton" />
+        </div>
+      }
+    >
+      <QuotationDetailContent />
+    </Suspense>
   );
 }

@@ -176,7 +176,7 @@ export function DocumentRecordRail(props: DocumentRecordRailProps) {
                 className={`record-rail-item${
                   active ? " record-rail-item-active" : ""
                 }`}
-                href={`${baseHref}/${item.id}`}
+                href={`${baseHref}/view?id=${encodeURIComponent(item.id)}`}
                 aria-current={active ? "page" : undefined}
               >
                 <span className="sr-only">Open {singularLabel}: </span>

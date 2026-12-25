@@ -97,7 +97,7 @@ export default function QuotationsPage() {
               {rows.map((quote) => (
                 <Link
                   className="quotation-register-card"
-                  href={`/quotations/${quote.id}`}
+                  href={`/quotations/view?id=${encodeURIComponent(quote.id)}`}
                   key={quote.id}
                   role="listitem"
                   aria-label={`Open quotation ${quote.number} for ${quote.customer.name}`}

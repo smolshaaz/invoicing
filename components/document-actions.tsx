@@ -2,6 +2,13 @@
 
 import { useRef, useState } from "react";
 import { ChevronDown, Copy, Download, Mail, Printer, Send } from "@/lib/icons";
+import { useProduct } from "./product-context";
+import { isStaticExport } from "@/lib/demo-mode";
+import {
+  buildInvoiceDocumentModel,
+  buildQuotationDocumentModel,
+} from "@/lib/document-layout";
+import { renderClientDocumentPdf } from "@/lib/client-pdf";
 
 interface DocumentActionsProps {
   documentId: string;
@@ -43,6 +50,7 @@ export function DocumentActions({
   total,
   onBeforePrint,
 }: DocumentActionsProps) {
+  const { data } = useProduct();
   const menuRef = useRef<HTMLDetailsElement>(null);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -61,11 +69,56 @@ export function DocumentActions({
     const url = `/api/documents/pdf?kind=${kind.toLowerCase()}&id=${encodeURIComponent(documentId)}`;
 
     try {
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error("PDF could not be generated");
+      let blob: Blob;
+      if (isStaticExport()) {
+        const model =
+          kind === "Quotation"
+            ? (() => {
+                const quote = data?.quotations.find((q) => q.id === documentId);
+                if (!quote || !data) throw new Error("Quotation not found");
+                return buildQuotationDocumentModel({
+                  numberLabel: quote.number,
+                  seller: data.organisation,
+                  customer: quote.customer,
+                  issueDate: quote.issueDate,
+                  expiryDate: quote.expiryDate,
+                  taxEnabled: quote.taxEnabled,
+                  lines: quote.lines,
+                  notes: quote.notes,
+                  terms: quote.terms,
+                });
+              })()
+            : (() => {
+                const invoice = data?.invoices.find((i) => i.id === documentId);
+                if (!invoice) throw new Error("Invoice not found");
+                return buildInvoiceDocumentModel({
+                  numberLabel: invoice.number,
+                  seller: invoice.seller,
+                  customer: invoice.customer,
+                  issueDate: invoice.issueDate,
+                  supplyDate: invoice.supplyDate,
+                  dueDate: invoice.dueDate,
+                  lines: invoice.lines,
+                  notes: invoice.notes,
+                  paymentTerms: invoice.paymentTerms,
+                  kind: invoice.kind,
+                  documentType: invoice.documentType,
+                  originalInvoiceNumber: invoice.originalInvoiceNumber,
+                  adjustmentReason: invoice.adjustmentReason,
+                  qrBase64: invoice.qrBase64,
+                });
+              })();
+        const bytes = await renderClientDocumentPdf(model);
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        blob = new Blob([copy.buffer], { type: "application/pdf" });
+      } else {
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error("PDF could not be generated");
+        }
+        blob = await response.blob();
       }
-      const blob = await response.blob();
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = objectUrl;
@@ -75,7 +128,7 @@ export function DocumentActions({
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
     } catch {
-      window.location.assign(url);
+      if (!isStaticExport()) window.location.assign(url);
     } finally {
       setDownloading(false);
     }

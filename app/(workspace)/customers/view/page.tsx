@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import {
   ArrowLeft,
   Building2,
@@ -17,8 +18,9 @@ import { CustomerQuickEdit } from "@/components/customer-quick-create";
 import { formatPartyLines } from "@/lib/document-layout";
 import { money, shortDate } from "@/lib/format";
 
-export default function CustomerProfilePage() {
-  const { id } = useParams<{ id: string }>();
+function CustomerProfileContent() {
+  const params = useSearchParams();
+  const id = params.get("id") || "";
   const router = useRouter();
   const { data, loading, error, refresh } = useProduct();
 
@@ -92,13 +94,13 @@ export default function CustomerProfilePage() {
         <div className="page-actions">
           <Link
             className="button secondary"
-            href={`/quotations/new?customer=${customer.id}`}
+            href={`/quotations/new?customer=${encodeURIComponent(customer.id)}`}
           >
             <Plus size={15} /> Quote
           </Link>
           <Link
             className="button primary"
-            href={`/invoices/new?customer=${customer.id}`}
+            href={`/invoices/new?customer=${encodeURIComponent(customer.id)}`}
           >
             <Plus size={15} /> Invoice
           </Link>
@@ -109,7 +111,9 @@ export default function CustomerProfilePage() {
       <section className="metric-strip">
         <article>
           <span>VAT classification</span>
-          <strong>{customer.vatNumber ? "B2B Standard" : "B2C Simplified"}</strong>
+          <strong>
+            {customer.vatNumber ? "B2B Standard" : "B2C Simplified"}
+          </strong>
           <small>{customer.vatNumber || "Non VAT-registered"}</small>
         </article>
         <article>
@@ -125,7 +129,10 @@ export default function CustomerProfilePage() {
       </section>
 
       <section className="panel" style={{ padding: "18px 20px" }}>
-        <div className="section-title icon-title" style={{ marginBottom: "10px" }}>
+        <div
+          className="section-title icon-title"
+          style={{ marginBottom: "10px" }}
+        >
           <Building2 size={18} />
           <div>
             <h2>Legal &amp; billing details</h2>
@@ -157,7 +164,11 @@ export default function CustomerProfilePage() {
                   {quotes.map((q) => (
                     <tr
                       key={q.id}
-                      onClick={() => router.push(`/quotations/${q.id}`)}
+                      onClick={() =>
+                        router.push(
+                          `/quotations/view?id=${encodeURIComponent(q.id)}`,
+                        )
+                      }
                       style={{ cursor: "pointer" }}
                       className="hover-row"
                     >
@@ -197,7 +208,11 @@ export default function CustomerProfilePage() {
                   {invoices.map((i) => (
                     <tr
                       key={i.id}
-                      onClick={() => router.push(`/invoices/${i.id}`)}
+                      onClick={() =>
+                        router.push(
+                          `/invoices/view?id=${encodeURIComponent(i.id)}`,
+                        )
+                      }
                       style={{ cursor: "pointer" }}
                       className="hover-row"
                     >
@@ -224,5 +239,19 @@ export default function CustomerProfilePage() {
         </section>
       </div>
     </div>
+  );
+}
+
+export default function CustomerProfilePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="page">
+          <div className="skeleton large-skeleton" />
+        </div>
+      }
+    >
+      <CustomerProfileContent />
+    </Suspense>
   );
 }
