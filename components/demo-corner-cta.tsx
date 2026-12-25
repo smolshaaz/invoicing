@@ -6,7 +6,7 @@ import { ArrowUpRight, Check, Mail, Sparkles, X } from "@/lib/icons";
 import { isDemoMode, licenseOfferConfig } from "@/lib/demo-mode";
 
 const INCLUDED_ITEMS = [
-  "Full source code — self-host on Vercel or your own server with zero recurring SaaS fees",
+  "Full source code — self-host on your own server or cloud with zero recurring SaaS fees",
   "Removes all DEMO watermarks from web previews, prints, and downloaded PDFs",
   "Pure Node.js ZATCA Phase 2 engine (secp256k1 CSR, C14N 1.1 hash, XAdES-BES signing, 9-tag QR)",
   "Production & Simulation CSID onboarding unlocked for live Clearance (B2B) and Reporting (B2C)",
