@@ -1,0 +1,16 @@
+.git
+.github
+.next
+.data
+.agents
+.zatca-sdk
+.env*
+node_modules
+coverage
+tmp
+reff
+reference-images-converted
+tests
+*.log
+*.tsbuildinfo
+.DS_Store

@@ -1,0 +1,17 @@
+node_modules
+.next
+out
+.env
+.env.local
+coverage
+*.log
+.DS_Store
+.data
+.vercel
+.zatca-sdk
+.agents
+tmp
+reff
+reference-images-converted
+*.tsbuildinfo
+.env*
