@@ -12,6 +12,7 @@ import {
 } from "./sign";
 import { decodeTlvBytes } from "./tlv";
 import { riyadhDate, riyadhTime } from "../business-date";
+import { isDemoMode } from "../demo-mode";
 import type { FiscalDocument, Party } from "../types";
 
 export const ZATCA_SANDBOX_TEST_VAT = "399999999900003";
@@ -682,6 +683,47 @@ export async function runZatcaOnboarding(
 }
 
 /**
+ * Returns active EGS credentials. In public demo mode, if a cold serverless
+ * function instance does not yet have cached Developer Portal credentials in
+ * /tmp, automatically provisions a fresh Developer Portal CSID pair so live
+ * testing works reliably across separate serverless instances.
+ */
+export async function ensureZatcaCredentialsForSubmission(
+  organisation?: Party,
+  options?: { useSandboxTestVat?: boolean },
+): Promise<StoredZatcaCredentials> {
+  const wantSandboxVat = options?.useSandboxTestVat ?? false;
+  const targetVat = wantSandboxVat
+    ? ZATCA_SANDBOX_TEST_VAT
+    : organisation?.vatNumber?.trim();
+  const existing = loadStoredZatcaCredentials();
+  if (
+    existing &&
+    (!targetVat ||
+      existing.environment !== "developer-portal" ||
+      existing.vatNumber === targetVat)
+  ) {
+    return existing;
+  }
+  if (!isDemoMode()) {
+    if (existing) return existing;
+    throw new Error(
+      "ZATCA EGS is not connected yet. Complete device onboarding on the ZATCA Phase 2 page first.",
+    );
+  }
+  await runZatcaOnboarding({
+    environment: "developer-portal",
+    useSandboxTestVat: wantSandboxVat,
+    organisation,
+  });
+  const provisioned = loadStoredZatcaCredentials("developer-portal");
+  if (!provisioned) {
+    throw new Error("Could not provision ZATCA Developer Portal sandbox CSID.");
+  }
+  return provisioned;
+}
+
+/**
  * Signs a fiscal document with the onboarded EGS key & certificate and submits
  * it live to ZATCA (Clearance for Standard, Reporting for Simplified, or
  * /compliance/invoices on developer-portal when using a non-sandbox VAT).
@@ -690,12 +732,9 @@ export async function signAndSubmitDocumentToZatca(
   document: FiscalDocument,
   options?: { credentials?: StoredZatcaCredentials },
 ): Promise<ZatcaLiveSubmissionResult> {
-  const creds = options?.credentials ?? loadStoredZatcaCredentials();
-  if (!creds) {
-    throw new Error(
-      "ZATCA EGS is not connected yet. Complete device onboarding on the ZATCA setup page first.",
-    );
-  }
+  const creds =
+    options?.credentials ??
+    (await ensureZatcaCredentialsForSubmission(document.seller));
 
   const baseUrl = BASE_URLS[creds.environment];
 

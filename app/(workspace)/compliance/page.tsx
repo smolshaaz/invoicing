@@ -16,6 +16,7 @@ import {
 } from "@/lib/icons";
 import { PageHeader } from "@/components/app-shell";
 import { useProduct } from "@/components/product-context";
+import { isDemoMode } from "@/lib/demo-mode";
 import type { Party } from "@/lib/types";
 
 const officialLinks = {
@@ -234,6 +235,7 @@ export default function CompliancePage() {
   };
 
   const isConnected = Boolean(summary?.connected);
+  const canRunLiveTest = isConnected || isDemoMode();
   const allChecksPassed =
     Boolean(summary?.hasComplianceCsid) &&
     summary!.complianceChecksPassed === summary!.complianceChecksTotal &&
@@ -546,7 +548,7 @@ export default function CompliancePage() {
               <button
                 type="button"
                 className="button primary"
-                disabled={!isConnected || smokeTesting !== null}
+                disabled={!canRunLiveTest || smokeTesting !== null}
                 onClick={() => void runSmokeTest("STANDARD")}
               >
                 <Send size={15} />
@@ -557,7 +559,7 @@ export default function CompliancePage() {
               <button
                 type="button"
                 className="button secondary"
-                disabled={!isConnected || smokeTesting !== null}
+                disabled={!canRunLiveTest || smokeTesting !== null}
                 onClick={() => void runSmokeTest("SIMPLIFIED")}
               >
                 <QrCode size={15} />

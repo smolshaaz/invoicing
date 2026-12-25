@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { repository } from "@/lib/db";
 import {
-  loadStoredZatcaCredentials,
+  ensureZatcaCredentialsForSubmission,
   signAndSubmitDocumentToZatca,
   ZATCA_SANDBOX_TEST_VAT,
 } from "@/lib/compliance/onboarding";
@@ -58,15 +58,10 @@ export async function POST(request: Request) {
     }
 
     // Smoke test: build a fresh Standard or Simplified sample invoice and test live against ZATCA.
-    const creds = loadStoredZatcaCredentials();
-    if (!creds) {
-      return NextResponse.json(
-        { error: "Connect the ZATCA EGS first before running a live test." },
-        { status: 409 },
-      );
-    }
-
     const org = repository.organisation.get();
+    const creds = await ensureZatcaCredentialsForSubmission(org, {
+      useSandboxTestVat: true,
+    });
     const nowDate = new Date();
     const issueDate = riyadhDate(nowDate);
     const issueTime = riyadhTime(nowDate);
